@@ -29,10 +29,15 @@ def build_overrides(*, method, workflow, task, scale, model, output, ray_temp,
                     cpus=16, gpus=4, basis=None, learning_rate=None, steps=200,
                     gpu_memory=0.85, batch_size=64, rollouts=8,
                     checkpoint_interval=10, validation_interval=10,
-                    max_prompt_length=None, max_response_length=None):
+                    max_prompt_length=None, max_response_length=None,
+                    rs_eval_dispatch="as-aligned"):
     if workflow not in WORKFLOWS or task not in ("math", "code") or scale not in ("0.6b", "1.7b", "4b"):
         raise ValueError("Unsupported workflow, task, or scale")
     spec = method_config(method)
+    if rs_eval_dispatch not in ("as-aligned", "legacy"):
+        raise ValueError("Unsupported RS Eval-Opt dispatch profile")
+    if rs_eval_dispatch == "legacy" and (method != "RS" or workflow != "eval_opt"):
+        raise ValueError("Legacy RS dispatch is only applicable to RS Eval-Opt")
     full = spec["full_parameter"]
     if full and (task != "math" or workflow == "voting"):
         raise ValueError("Full-FT currently supports Math Eval-Opt and Orch-Workers")
@@ -86,7 +91,8 @@ def build_overrides(*, method, workflow, task, scale, model, output, ray_temp,
     option, value = {"eval_opt": ("max_iterations", 3 if task == "math" else 2),
                      "voting": ("n_votes", 3), "orch_workers": ("max_subtasks", 3)}[workflow]
     cfg[f"+rllm.workflow.{option}"] = value
-    if method in ("AS", "ASPECT"):
+    aligned_rs = method == "RS" and workflow == "eval_opt" and rs_eval_dispatch == "as-aligned"
+    if method in ("AS", "ASPECT") or aligned_rs:
         cfg.update({
             "+actor_rollout_ref.rollout.route_homogeneous_batching": True,
             "+actor_rollout_ref.rollout.route_homogeneous_batch_size": 512,
@@ -98,7 +104,7 @@ def build_overrides(*, method, workflow, task, scale, model, output, ray_temp,
             "+actor_rollout_ref.rollout.route_semantic_canary_logprob_atol": 0.0625,
             "+actor_rollout_ref.rollout.route_diagnostics_log_interval": 256,
         })
-        if workflow != "eval_opt":
+        if method in ("AS", "ASPECT") and workflow != "eval_opt":
             flag = "agent_lorasb_instance_routing" if method == "ASPECT" else "agent_wise_lora_instance_routing"
             cfg[f"+rllm.workflow.workflow_args.{flag}"] = True
     if method == "ASPECT":

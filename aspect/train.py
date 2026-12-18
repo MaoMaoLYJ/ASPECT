@@ -55,6 +55,8 @@ def parser():
     p.add_argument('--validation-interval', type=int, default=10)
     p.add_argument('--max-prompt-length', type=int)
     p.add_argument('--max-response-length', type=int)
+    p.add_argument('--rs-eval-dispatch', choices=('as-aligned', 'legacy'), default='as-aligned',
+                   help='RS Eval-Opt uses the AS-aligned dispatch by default; legacy retains the earlier direct dispatch')
     return p
 
 
@@ -71,7 +73,8 @@ def main(argv=None):
                           learning_rate=args.learning_rate, steps=args.steps,
                           gpu_memory=args.gpu_memory, batch_size=args.batch_size, rollouts=args.rollouts,
                           checkpoint_interval=args.checkpoint_interval, validation_interval=args.validation_interval,
-                          max_prompt_length=args.max_prompt_length, max_response_length=args.max_response_length)
+                          max_prompt_length=args.max_prompt_length, max_response_length=args.max_response_length,
+                          rs_eval_dispatch=args.rs_eval_dispatch)
     command = [sys.executable, '-m', 'aspect.entrypoint', entrypoint(args.method, args.workflow, args.task), *render(cfg)]
     if args.dry_run:
         print(json.dumps({'canonical': True, 'overrides': cfg, 'command': command}, indent=2))

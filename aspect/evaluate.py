@@ -38,11 +38,13 @@ def run_evaluator(command, env):
 
 
 def build_command(run, output, temp, *, steps=None, gpus=4,
-                  gpu_memory=0.85, port=8000):
+                  gpu_memory=0.85, port=8000, length_policy='paper'):
     if run['method'].endswith('_Full_FT'):
         raise ValueError('Full-FT evaluates live weights online, without saved checkpoints')
     if not run['canonical']:
         raise ValueError('Only completed paper-reproduction runs can be evaluated by this entry point')
+    if length_policy not in ('paper', 'training'):
+        raise ValueError('Choose the paper protocol or explicit training-run lengths')
     if gpus < 1 or not 0 < gpu_memory < 1 or not 1024 <= port <= 65536 - gpus:
         raise ValueError('Invalid evaluation GPU, memory, or port budget')
     cfg = run['overrides']
@@ -64,7 +66,10 @@ def build_command(run, output, temp, *, steps=None, gpus=4,
                '--n-parallel', '512', '--n-rollouts', '1', '--temperature', '0.7',
                '--gpu-memory-utilization', str(gpu_memory), '--port', str(port),
                '--discovery-manifest', str(temp / 'discovery.json')]
-    if run['task'] == 'math':
+    if length_policy == 'training':
+        command += ['--max-prompt-length', str(cfg['data.max_prompt_length']),
+                    '--max-tokens', str(cfg['data.max_response_length'])]
+    if run['task'] == 'math' or length_policy == 'training':
         command += ['--use-training-lengths']
     if run['method'] == 'ASPECT':
         basis = cfg['+actor_rollout_ref.model.agent_lorasb']['basis_path']
@@ -80,6 +85,8 @@ def main():
     p.add_argument('--gpu-memory', type=float, default=0.85)
     p.add_argument('--port', type=int, default=8000)
     p.add_argument('--gpus', type=int, default=4)
+    p.add_argument('--length-policy', choices=('paper', 'training'), default='paper',
+                   help='Keep paper evaluation budgets by default; training explicitly uses this run\'s recorded lengths')
     args = p.parse_args()
     root = args.run.expanduser().resolve()
     output = args.output.expanduser().resolve()
@@ -91,7 +98,7 @@ def main():
     temp = Path(tempfile.mkdtemp(prefix='as_eval_'))
     command = build_command(run, output, temp, steps=args.steps,
                             gpus=args.gpus,
-                            gpu_memory=args.gpu_memory, port=args.port)
+                            gpu_memory=args.gpu_memory, port=args.port, length_policy=args.length_policy)
     from aspect.train import runtime_env
     from aspect.preflight import check_gpus, reward_canary
     check_gpus(args.gpus)

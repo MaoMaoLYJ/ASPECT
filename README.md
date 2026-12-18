@@ -2,14 +2,9 @@
 
 **Agent-Specific Parameter-Efficient Core Tuning for Multi-Agent LLM Workflows**
 
-A minimal, standalone runtime for ASPECT and six parameter-sharing baselines.
-Each command runs one independent experiment and exits after its requested
-training and evaluation are complete. No proprietary scheduler, account, data
-mount, multi-lane controller, or utilization-based lifecycle is required.
-
-This distribution contains runtime code, configuration, prompts, installation
-instructions and required licenses. Development tests, verification reports,
-benchmarks and alternate training backends are not distributed.
+ASPECT shares frozen, task-calibrated low-rank bases across agents. Each agent
+trains its own small core matrix within those bases. This repository provides
+the training and evaluation commands for ASPECT and six baselines.
 
 ## Algorithms
 
@@ -140,15 +135,16 @@ still apply. `--dry-run` displays overrides; `--config-only` resolves Hydra.
 
 WS/RS/AS default to rank/alpha 64/32 and learning rate 2e-5. ASPECT uses 64/64
 and learning rate 1e-4 at 0.6B or 2e-4 at 1.7B/4B. Full-FT defaults to 1e-6.
-Specify `--learning-rate` for a separate ablation. Record any non-default choices
-when reporting results; they are not automatically equivalent to paper settings.
+Use `--learning-rate` to override these defaults. The learning-rate scheduler
+advances once per route update for RS and AS and once per workflow update for
+ASPECT.
 
 LoRA/core checkpoints are published atomically at the requested interval
 (default 10). Full-FT saves no model, optimizer or adapter checkpoints; it
 validates live weights on the complete Math held-out split at the requested
 interval (default 10). Each run keeps file/TensorBoard diagnostics. Existing
 output directories are not overwritten. Ctrl-C cleans only the run's own
-processes. There is no companion-run waiting or post-training keepalive work.
+processes.
 
 ## Checkpoint Evaluation
 
@@ -164,6 +160,11 @@ declared by the run; `--steps 10 20 30` selects existing points. It processes th
 complete official split. Missing points are not interpolated. Full-FT results
 are already stored under the run's `validation/`; there are no saved full-model
 checkpoints to evaluate after the process exits.
+
+By default, `--length-policy paper` uses the training preset for Math and an
+extended evaluation preset for Code (15,360 prompt tokens and 5,120 response
+tokens for Eval-Opt). To evaluate with the prompt and response limits saved in
+the run's `run.json`, pass `--length-policy training`.
 
 ## Layout
 
